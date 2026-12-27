@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
@@ -27,7 +28,7 @@ export class CharacterSectionsContainer extends St.BoxLayout {
 	private _spacing: number = 3;
 
 	constructor(dataManager: CharacterDataManager, recentRecords: CharacterRecord[]) {
-		super({ vertical: true, style_class: 'character-continuous-box', x_expand: true });
+		super({ orientation: Clutter.Orientation.VERTICAL, style_class: 'character-continuous-box', x_expand: true });
 
 		for (const { id, label } of CHARACTER_CATEGORY_DEFINITIONS) {
 			const isRecent = id === CharacterCategory.Recent;
