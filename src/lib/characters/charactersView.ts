@@ -37,7 +37,12 @@ export class CharactersView extends St.BoxLayout {
 	private _targetWidth: number = 0;
 
 	constructor(ext: CopyousExtension) {
-		super({ orientation: Clutter.Orientation.VERTICAL, style_class: 'characters-view', x_expand: true, y_expand: true });
+		super({
+			orientation: Clutter.Orientation.VERTICAL,
+			style_class: 'characters-view',
+			x_expand: true,
+			y_expand: true,
+		});
 
 		this._dataManager = new CharacterDataManager(ext);
 		this._recentStore = new RecentCharactersStore();
