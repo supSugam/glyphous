@@ -3,13 +3,14 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import type CopyousExtension from '../../extension.js';
 import { Color } from '../common/color.js';
 import { ItemType, getImagesPath } from '../common/constants.js';
-import { registerClass } from '../common/gjs.js';
 import type { SignalMethods } from '../common/gjs.js';
+import { registerClass } from '../common/gjs.js';
 import { ClipboardEntry, FileOperation, Metadata } from '../database/database.js';
 import { ClipboardEntryTracker } from '../database/entryTracker.js';
 import { Keyboard } from './keyboard.js';
@@ -18,10 +19,6 @@ Gio._promisify(Gio.File.prototype, 'load_contents_async');
 Gio._promisify(Gio.File.prototype, 'replace_contents_async');
 Gio._promisify(Gio.MemoryOutputStream.prototype, 'splice_async');
 Gio._promisify(Meta.SelectionSource.prototype, 'read_async');
-
-const Utf8Decoder = new TextDecoder();
-const Utf8Encoder = new TextEncoder();
-const GraphemeSegmenter = new Intl.Segmenter();
 
 const MimeTypes = {
 	Text: ['text/plain;charset=utf-8', 'UTF8_STRING', 'text/plain', 'STRING'],
@@ -56,10 +53,13 @@ function contentChecksum(content: ClipboardContent): string | null {
 	}
 }
 
-function hasMoreGraphemes(text: string, max: number): boolean {
-	const iterator = GraphemeSegmenter.segment(text)[Symbol.iterator]();
-	for (let i = 0; i < max; i++) iterator.next();
-	return iterator.next().value !== undefined;
+function isTerminalWindow(window: Meta.Window | null): boolean {
+	if (!window) return false;
+
+	const app = Shell.WindowTracker.get_default().get_window_app(window);
+	const info = app?.get_app_info();
+	const categories = info?.get_string('Categories') ?? '';
+	return categories.split(';').includes('TerminalEmulator');
 }
 
 const ClipboardManagerSignals = {
@@ -84,6 +84,10 @@ const ClipboardManagerSignals = {
 export class ClipboardManager extends GObject.Object {
 	declare emit: SignalMethods<this, typeof ClipboardManagerSignals>['emit'];
 
+	private textDecoder: TextDecoder | undefined = new TextDecoder();
+	private textEncoder: TextEncoder | undefined = new TextEncoder();
+	private graphemeSegmenter: Intl.Segmenter | undefined = new Intl.Segmenter();
+
 	private selection: Meta.Selection;
 	private clipboard: St.Clipboard;
 	private keyboard: Keyboard | undefined;
@@ -91,6 +95,9 @@ export class ClipboardManager extends GObject.Object {
 	private pasteSignalId: number = -1;
 
 	private prevClipboard: [ContentType, string] | null = null;
+
+	/** Whether the paste target captured when the dialog opened is a terminal. */
+	private savedTerminal: boolean | null = null;
 
 	constructor(
 		private ext: CopyousExtension,
@@ -105,6 +112,10 @@ export class ClipboardManager extends GObject.Object {
 	}
 
 	public destroy() {
+		this.textDecoder = undefined;
+		this.textEncoder = undefined;
+		this.graphemeSegmenter = undefined;
+
 		this.keyboard?.destroy();
 		this.keyboard = undefined;
 
@@ -139,40 +150,45 @@ export class ClipboardManager extends GObject.Object {
 		// File
 		if (content.type === ContentType.File) {
 			const s = `${FileOperation.Copy}\n${content.paths.join('\n')}`;
-			const bytes = Utf8Encoder.encode(s);
+			const bytes = this.textEncoder!.encode(s);
 			this.clipboard.set_content(St.ClipboardType.CLIPBOARD, MimeTypes.File[0], bytes);
 			return;
 		}
 	}
 
-	public sendPasteKeystroke() {
-		this.keyboard ??= new Keyboard();
-
-		// https://github.com/Tudmotu/gnome-shell-extension-clipboard-indicator/blob/89c57703641a9d5d15f899f6e780174641911d95/extension.js#L1094
-		if (this.keyboard.purpose === Clutter.InputContentPurpose.TERMINAL) {
-			this.keyboard.press(Clutter.KEY_Control_L);
-			this.keyboard.press(Clutter.KEY_Shift_L);
-			this.keyboard.press(Clutter.KEY_Insert);
-			this.keyboard.release(Clutter.KEY_Insert);
-			this.keyboard.release(Clutter.KEY_Shift_L);
-			this.keyboard.release(Clutter.KEY_Control_L);
-		} else {
-			this.keyboard.press(Clutter.KEY_Shift_L);
-			this.keyboard.press(Clutter.KEY_Insert);
-			this.keyboard.release(Clutter.KEY_Insert);
-			this.keyboard.release(Clutter.KEY_Shift_L);
-		}
+	public savePasteTarget() {
+		this.savedTerminal =
+			isTerminalWindow(global.display.focus_window) ||
+			this.keyboard?.purpose === Clutter.InputContentPurpose.TERMINAL;
 	}
 
 	public pasteContent(content: ClipboardContent, isExistingEntry: boolean = false) {
+		const terminal = this.savedTerminal;
+		this.savedTerminal = null;
+
 		this.copyContent(content, isExistingEntry);
 		if (content.type === ContentType.Text) {
 			this.clipboard.set_text(St.ClipboardType.PRIMARY, content.text);
 		}
 
+		if (!this.ext.settings.get_boolean('paste-on-copy')) return;
+
 		if (this.pasteSignalId >= 0) GLib.source_remove(this.pasteSignalId);
 		this.pasteSignalId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
-			this.sendPasteKeystroke();
+			this.keyboard ??= new Keyboard();
+
+			// https://github.com/Tudmotu/gnome-shell-extension-clipboard-indicator/blob/89c57703641a9d5d15f899f6e780174641911d95/extension.js#L1094
+			if (terminal ?? this.keyboard.purpose === Clutter.InputContentPurpose.TERMINAL) {
+				if (content.type === ContentType.Image) {
+					this.pasteSignalId = -1;
+					return GLib.SOURCE_REMOVE;
+				}
+
+				this.keyboard.chord([Clutter.KEY_Control_L, Clutter.KEY_Shift_L, Clutter.KEY_Insert]);
+			} else {
+				this.keyboard.chord([Clutter.KEY_Shift_L, Clutter.KEY_Insert]);
+			}
+
 			this.pasteSignalId = -1;
 			return GLib.SOURCE_REMOVE;
 		});
@@ -342,7 +358,7 @@ export class ClipboardManager extends GObject.Object {
 		const fileMimeType = MimeTypes.File.find((value) => mimeTypes.includes(value));
 		if (fileMimeType) {
 			const bytes = await getBytes(fileMimeType);
-			const text = Utf8Decoder.decode(bytes).trim();
+			const text = this.textDecoder!.decode(bytes).trim();
 			if (text) {
 				const files = text
 					.split('\n')
@@ -363,7 +379,7 @@ export class ClipboardManager extends GObject.Object {
 		const textMimeType = MimeTypes.Text.find((value) => mimeTypes.includes(value));
 		if (textMimeType) {
 			const bytes = await getBytes(textMimeType);
-			const text = Utf8Decoder.decode(bytes);
+			const text = this.textDecoder!.decode(bytes);
 			if (text && text.trim()) {
 				return { type: ContentType.Text, text };
 			} else {
@@ -389,7 +405,7 @@ export class ClipboardManager extends GObject.Object {
 
 			// Character
 			const maxCharacters = this.ext.settings.get_child('character-item').get_int('max-characters');
-			if (!hasMoreGraphemes(trimmed, maxCharacters)) {
+			if (!this.hasMoreGraphemes(trimmed, maxCharacters)) {
 				return [ItemType.Character, content.text, null];
 			}
 
@@ -451,5 +467,11 @@ export class ClipboardManager extends GObject.Object {
 		}
 
 		return null;
+	}
+
+	private hasMoreGraphemes(text: string, max: number): boolean {
+		const iterator = this.graphemeSegmenter!.segment(text)[Symbol.iterator]();
+		for (let i = 0; i < max; i++) iterator.next();
+		return iterator.next().value !== undefined;
 	}
 }

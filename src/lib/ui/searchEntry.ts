@@ -18,11 +18,9 @@ import { Shortcut } from '../misc/shortcuts.js';
 import { DialogTab } from './components/dialogTabsTypes.js';
 import { TagsItem } from './components/tagsItem.js';
 
-const SearchCollator = new Intl.Collator(undefined, { sensitivity: 'base' });
-
-function localeContains(text: string, query: string): boolean {
+function localeContains(collator: Intl.Collator, text: string, query: string): boolean {
 	for (let offset = 0; offset <= text.length - query.length; offset++) {
-		const comparison = SearchCollator.compare(text.substring(offset, offset + query.length), query);
+		const comparison = collator.compare(text.substring(offset, offset + query.length), query);
 		if (comparison === 0) return true;
 	}
 	return false;
@@ -57,6 +55,7 @@ export class SearchQuery extends GObject.Object {
 		readonly tag: Tag | null,
 		readonly excludeTagged: boolean,
 		readonly type: ItemType | null,
+		private readonly collator: Intl.Collator,
 	) {
 		super();
 	}
@@ -81,7 +80,7 @@ export class SearchQuery extends GObject.Object {
 		if (this.query.length === 0) return true;
 		if (text.length === 0) return false;
 
-		return text.some((s) => localeContains(s, this.query));
+		return text.some((s) => localeContains(this.collator, s, this.query));
 	}
 
 	public matchesEntry(state: boolean, entry: ClipboardEntry, ...text: string[]): boolean {
@@ -103,6 +102,18 @@ export class SearchQuery extends GObject.Object {
 			this.tag,
 			this.excludeTagged,
 			this.type,
+			this.collator,
+		);
+	}
+
+	public equals(other: SearchQuery): boolean {
+		return (
+			this.query === other.query &&
+			this.pinned === other.pinned &&
+			this.excludePinned === other.excludePinned &&
+			this.tag === other.tag &&
+			this.excludeTagged === other.excludeTagged &&
+			this.type === other.type
 		);
 	}
 }
@@ -262,11 +273,14 @@ class ItemPopupMenu extends PopupMenu.PopupMenu<ItemPopupMenuSignals> {
 	},
 })
 export class SearchEntry extends St.Entry {
+	private _collator: Intl.Collator | undefined = new Intl.Collator(undefined, { sensitivity: 'base' });
+
 	private _prevSearch: SearchQuery | null = null;
 	private _pinned: boolean = false;
 	private _tag: Tag | null = null;
 	private _type: ItemType | null = null;
 	private _mode: DialogTab = DialogTab.Clipboard;
+	private _searchSuspended = false;
 
 	private readonly _icons: { [type in ItemType | 'search']: Gio.Icon };
 	private readonly _itemButton: St.Button;
@@ -518,12 +532,27 @@ export class SearchEntry extends St.Entry {
 				change = change === SearchChange.Same || change === typeChange ? typeChange : SearchChange.Different;
 		}
 
-		return new SearchQuery(change, query, this.pinned, excludePinned, this.tag, excludeTagged, this.type);
+		return new SearchQuery(
+			change,
+			query,
+			this.pinned,
+			excludePinned,
+			this.tag,
+			excludeTagged,
+			this.type,
+			this._collator!,
+		);
 	}
 
 	private search() {
-		this._prevSearch = this.searchQuery;
-		this.emit('search', this._prevSearch);
+		if (this._searchSuspended) return;
+
+		const query = this.searchQuery;
+		const previous = this._prevSearch;
+		if (previous && query.equals(previous)) return;
+
+		this._prevSearch = query;
+		this.emit('search', query);
 	}
 
 	public selectTag(index: number) {
@@ -642,16 +671,21 @@ export class SearchEntry extends St.Entry {
 		super.vfunc_unmap();
 
 		if (!this.ext.settings.get_boolean('remember-search')) {
+			this._searchSuspended = true;
 			this.text = '';
 			this.pinned = false;
 			this.tag = null;
 			this.type = null;
+			this._searchSuspended = false;
+
+			this.search();
 		}
 	}
 
 	override destroy() {
 		this.ext.settings.disconnectObject(this);
 		this._menu.destroy();
+		this._collator = undefined;
 
 		super.destroy();
 	}

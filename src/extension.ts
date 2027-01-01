@@ -13,6 +13,7 @@ import { SoundManager, tryCreateSoundManager } from './lib/common/sound.js';
 import { ClipboardEntry } from './lib/database/database.js';
 import { ClipboardEntryTracker } from './lib/database/entryTracker.js';
 import { ClipboardManager } from './lib/misc/clipboard.js';
+import { MediaProbe } from './lib/misc/mediaProbe.js';
 import { NotificationManager } from './lib/misc/notifications.js';
 import { ShortcutManager } from './lib/misc/shortcuts.js';
 import { ThemeManager } from './lib/misc/theme.js';
@@ -24,6 +25,8 @@ export default class GlyphousExtension extends Extension {
 	public settings!: GlyphousSettings;
 	public logger!: ConsoleLike;
 
+	public mediaProbe!: MediaProbe;
+
 	public hljs: HLJSApi | null | undefined;
 	private hljsMonitor: Gio.FileMonitor | undefined;
 	private hljsLanguages: Map<string, boolean> | undefined;
@@ -31,7 +34,7 @@ export default class GlyphousExtension extends Extension {
 
 	public themeManager: ThemeManager | undefined;
 
-	private clipboardDialog: ClipboardDialog | undefined;
+	public clipboardDialog: ClipboardDialog | undefined;
 	private indicator: ClipboardIndicator | undefined;
 
 	private dbus: DbusService | undefined;
@@ -66,6 +69,9 @@ export default class GlyphousExtension extends Extension {
 				this.logger.error(e);
 			}
 		}
+
+		// Workers
+		this.mediaProbe = new MediaProbe(this);
 
 		// Highlight.js
 		this.initHljs().catch(error);
@@ -355,6 +361,10 @@ export default class GlyphousExtension extends Extension {
 		this.clipboardManager?.disconnectObject(this);
 		this.clipboardManager?.destroy();
 		this.clipboardManager = undefined;
+
+		// Workers
+		this.mediaProbe.destroy();
+		this.mediaProbe = undefined!;
 
 		// Globals
 		if (this._resource) {
