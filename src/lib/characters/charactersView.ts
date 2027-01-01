@@ -10,7 +10,7 @@ import { CharacterDataManager } from './characterData.js';
 import { CharacterSearchResults } from './characterSearchResults.js';
 import { CharacterSectionsContainer } from './characterSectionsContainer.js';
 import { CharacterToast } from './characterToast.js';
-import { CharacterCategory, DEFAULT_CHARACTER_COLUMNS, calculateGridMetrics } from './characterTypes.js';
+import { DEFAULT_CHARACTER_COLUMNS, calculateGridMetrics } from './characterTypes.js';
 import { setupCharacterBottomBar } from './characterViewWiring.js';
 import { RecentCharactersStore } from './recentCharactersStore.js';
 
@@ -34,6 +34,8 @@ export class CharactersView extends St.BoxLayout {
 	private _columns: number = DEFAULT_CHARACTER_COLUMNS;
 	private _spacing: number = 3;
 	private _targetWidth: number = 0;
+	private _lastRecentKey: string | null = null;
+	private _lastRecentLayoutKey: string | null = null;
 
 	constructor(ext: CopyousExtension) {
 		super({ vertical: true, style_class: 'characters-view', x_expand: true, y_expand: true });
@@ -79,14 +81,15 @@ export class CharactersView extends St.BoxLayout {
 	}
 
 	setViewWidth(width: number): void {
-		if (width <= 0) return;
+		if (width <= 0 || width === this._targetWidth) return;
 		this._targetWidth = width;
 		this.width = width;
 		const metrics = calculateGridMetrics(width);
-		this._columns = metrics.columns;
-		this._spacing = metrics.spacing;
-		this._sectionsContainer.updateGridMetrics(this._columns, this._spacing);
-		this.queue_relayout();
+		if (metrics.columns !== this._columns || metrics.spacing !== this._spacing) {
+			this._columns = metrics.columns;
+			this._spacing = metrics.spacing;
+			this._sectionsContainer.updateGridMetrics(this._columns, this._spacing);
+		}
 	}
 
 	clearChain(): void {
@@ -111,11 +114,17 @@ export class CharactersView extends St.BoxLayout {
 		super.vfunc_map();
 		this._chain.clear();
 		this._updateRecentSection();
-		this._sectionsContainer.ensureCategoryMounted(CharacterCategory.Punctuation);
+		const { value, page_size: pageSize } = this._scrollView.vadjustment;
+		this._sectionsContainer.updateVisibleRange(value, pageSize);
 	}
 
 	private _updateRecentSection(): void {
 		const recents = this._recentStore.getRecentRecords();
+		const recentKey = recents.map((record) => record.ch).join('\0');
+		const layoutKey = `${this._columns}:${this._spacing}`;
+		if (recentKey === this._lastRecentKey && layoutKey === this._lastRecentLayoutKey) return;
+		this._lastRecentKey = recentKey;
+		this._lastRecentLayoutKey = layoutKey;
 		this._bottomBar.setRecentVisible(recents.length > 0);
 		this._sectionsContainer.updateRecentRecords(recents, this._columns, this._spacing);
 	}

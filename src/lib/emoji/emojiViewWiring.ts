@@ -19,15 +19,28 @@ export function setupEmojiBottomBar(
 	tonePopup.connect('tone-selected', (_actor, tone: number) => bottomBar.selectTone(tone));
 
 	const scrollSpy = new EmojiScrollSpy(scrollView, sectionsContainer.sections, bottomBar.categoryBar);
-	scrollView.vadjustment.connect('notify::value', () => {
-		if (sectionsContainer.visible) scrollSpy.onScroll();
-	});
+	const syncViewport = () => {
+		if (!sectionsContainer.visible) return;
+		const { value, page_size: pageSize } = scrollView.vadjustment;
+		sectionsContainer.updateVisibleRange(value, pageSize);
+		scrollSpy.onScroll();
+	};
+	scrollView.vadjustment.connect('notify::value', syncViewport);
+	scrollView.vadjustment.connect('notify::page-size', syncViewport);
 
 	bottomBar.setRecentVisible(recentStore.hasRecents);
 	bottomBar.connect('category-selected', (_actor, cat: string) => {
+		const category = cat as EmojiCategory;
 		tonePopup.close();
-		sectionsContainer.ensureCategoryMounted(cat as EmojiCategory, bottomBar.tone);
-		scrollSpy.scrollToCategory(cat as EmojiCategory);
+		sectionsContainer.ensureCategoryMounted(category, bottomBar.tone);
+		const targetSection = sectionsContainer.sections.get(category);
+		if (targetSection) {
+			sectionsContainer.updateVisibleRange(
+				targetSection.get_allocation_box().y1,
+				scrollView.vadjustment.page_size,
+			);
+		}
+		scrollSpy.scrollToCategory(category);
 	});
 	bottomBar.connect('toggle-popup', () => tonePopup.toggle());
 	bottomBar.connect('tone-changed', (_actor, tone: number) => {

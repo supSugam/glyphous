@@ -1,4 +1,3 @@
-import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
@@ -6,6 +5,9 @@ import { SignalMethods, registerClass } from '../common/gjs.js';
 import { EmojiDataManager } from './emojiData.js';
 import { EmojiSection } from './emojiSection.js';
 import { CATEGORY_DEFINITIONS, DEFAULT_EMOJI_COLUMNS, EmojiCategory, EmojiRecord, SkinTone } from './emojiTypes.js';
+
+const MIN_VIEWPORT_HEIGHT_PX = 520;
+const MIN_VIEWPORT_BUFFER_PX = 240;
 
 const Signals = {
 	'emoji-selected': { param_types: [GObject.TYPE_STRING] },
@@ -20,6 +22,7 @@ export class EmojiSectionsContainer extends St.BoxLayout {
 	public readonly sections: Map<EmojiCategory, EmojiSection> = new Map();
 	private _columns: number = DEFAULT_EMOJI_COLUMNS;
 	private _spacing: number = 3;
+	private _tone: SkinTone = SkinTone.Default;
 
 	constructor(dataManager: EmojiDataManager, recentRecords: EmojiRecord[]) {
 		super({ vertical: true, style_class: 'emoji-continuous-box', x_expand: true });
@@ -37,42 +40,52 @@ export class EmojiSectionsContainer extends St.BoxLayout {
 	}
 
 	mountInitial(tone: SkinTone, columns: number = DEFAULT_EMOJI_COLUMNS, spacing: number = 3): void {
+		this._tone = tone;
 		this._columns = columns;
 		this._spacing = spacing;
-		this.sections.get(EmojiCategory.Recent)?.ensureMounted(tone, this._columns, this._spacing);
-		this.sections.get(EmojiCategory.Smileys)?.ensureMounted(tone, this._columns, this._spacing);
-		this.mountRemaining(tone);
+		this.updateGridMetrics(columns, spacing, tone);
+		this.updateVisibleRange(0, MIN_VIEWPORT_HEIGHT_PX);
 	}
 
-	ensureCategoryMounted(category: EmojiCategory, tone: SkinTone): void {
-		this.sections.get(category)?.ensureMounted(tone, this._columns, this._spacing);
+	ensureCategoryMounted(category: EmojiCategory, tone: SkinTone = this._tone): void {
+		this._tone = tone;
+		this.sections.get(category)?.setInViewport(true, tone, this._columns, this._spacing);
 	}
 
-	mountRemaining(tone: SkinTone): void {
-		const categories = Array.from(this.sections.keys());
-		let idx = 0;
-		GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-			const cat = categories[idx++];
-			if (cat) {
-				const section = this.sections.get(cat);
-				if (section && !section.isMounted) {
-					section.ensureMounted(tone, this._columns, this._spacing);
-				}
-			}
-			return idx < categories.length ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
-		});
+	updateVisibleRange(scrollValue: number, viewportHeight: number): void {
+		const effectiveHeight = viewportHeight > 0 ? viewportHeight : MIN_VIEWPORT_HEIGHT_PX;
+		const buffer = Math.max(MIN_VIEWPORT_BUFFER_PX, effectiveHeight);
+		const viewTop = scrollValue - buffer;
+		const viewBottom = scrollValue + effectiveHeight + buffer;
+
+		let fallbackY = 0;
+		for (const section of this.sections.values()) {
+			if (!section.visible) continue;
+			const box = section.get_allocation_box();
+			const hasAllocation = box.y2 > box.y1;
+			const top = hasAllocation ? box.y1 : fallbackY;
+			const bottom = hasAllocation ? box.y2 : fallbackY + section.estimatedHeight;
+			fallbackY = bottom;
+
+			const inViewport = bottom >= viewTop && top <= viewBottom;
+			section.setInViewport(inViewport, this._tone, this._columns, this._spacing);
+		}
 	}
 
 	updateGridMetrics(columns: number, spacing: number, tone: SkinTone): void {
+		this._tone = tone;
 		this._columns = columns;
 		this._spacing = spacing;
 		for (const section of this.sections.values()) {
-			if (section.isMounted) section.ensureMounted(tone, this._columns, this._spacing);
+			section.setGridMetrics(columns, spacing, tone);
 		}
 	}
 
 	updateSkinTone(tone: SkinTone): void {
-		for (const section of this.sections.values()) section.updateSkinTone(tone);
+		this._tone = tone;
+		for (const section of this.sections.values()) {
+			if (section.isMounted) section.updateSkinTone(tone);
+		}
 	}
 
 	updateRecentRecords(
@@ -81,6 +94,7 @@ export class EmojiSectionsContainer extends St.BoxLayout {
 		columns: number = DEFAULT_EMOJI_COLUMNS,
 		spacing: number = 3,
 	): void {
+		this._tone = tone;
 		this._columns = columns;
 		this._spacing = spacing;
 		this.sections.get(EmojiCategory.Recent)?.setRecords(recentRecords, tone, this._columns, this._spacing);

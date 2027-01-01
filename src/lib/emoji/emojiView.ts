@@ -11,7 +11,7 @@ import { EmojiSearchResults } from './emojiSearchResults.js';
 import { EmojiSectionsContainer } from './emojiSectionsContainer.js';
 import { EmojiToast } from './emojiToast.js';
 import { EmojiTonePopup } from './emojiTonePopup.js';
-import { DEFAULT_EMOJI_COLUMNS, EmojiCategory, calculateEmojiGridMetrics } from './emojiTypes.js';
+import { DEFAULT_EMOJI_COLUMNS, calculateEmojiGridMetrics } from './emojiTypes.js';
 import { setupEmojiBottomBar } from './emojiViewWiring.js';
 import { RecentEmojisStore } from './recentEmojisStore.js';
 
@@ -36,6 +36,8 @@ export class EmojiView extends St.BoxLayout {
 	private _columns: number = DEFAULT_EMOJI_COLUMNS;
 	private _spacing: number = 3;
 	private _targetWidth: number = 0;
+	private _lastRecentKey: string | null = null;
+	private _lastRecentLayoutKey: string | null = null;
 
 	constructor(ext: CopyousExtension) {
 		super({ vertical: true, style_class: 'emoji-view', x_expand: true, y_expand: true });
@@ -90,14 +92,15 @@ export class EmojiView extends St.BoxLayout {
 	}
 
 	setViewWidth(width: number): void {
-		if (width <= 0) return;
+		if (width <= 0 || width === this._targetWidth) return;
 		this._targetWidth = width;
 		this.width = width;
 		const metrics = calculateEmojiGridMetrics(width);
-		this._columns = metrics.columns;
-		this._spacing = metrics.spacing;
-		this._sectionsContainer.updateGridMetrics(this._columns, this._spacing, this._bottomBar.tone);
-		this.queue_relayout();
+		if (metrics.columns !== this._columns || metrics.spacing !== this._spacing) {
+			this._columns = metrics.columns;
+			this._spacing = metrics.spacing;
+			this._sectionsContainer.updateGridMetrics(this._columns, this._spacing, this._bottomBar.tone);
+		}
 	}
 
 	clearChain(): void {
@@ -124,11 +127,17 @@ export class EmojiView extends St.BoxLayout {
 		super.vfunc_map();
 		this._chain.clear();
 		this._updateRecentSection();
-		this._sectionsContainer.ensureCategoryMounted(EmojiCategory.Smileys, this._bottomBar.tone);
+		const { value, page_size: pageSize } = this._scrollView.vadjustment;
+		this._sectionsContainer.updateVisibleRange(value, pageSize);
 	}
 
 	private _updateRecentSection(): void {
 		const recents = this._recentStore.getRecentRecords();
+		const recentKey = recents.map((record) => record.e).join('\0');
+		const layoutKey = `${this._columns}:${this._spacing}`;
+		if (recentKey === this._lastRecentKey && layoutKey === this._lastRecentLayoutKey) return;
+		this._lastRecentKey = recentKey;
+		this._lastRecentLayoutKey = layoutKey;
 		this._bottomBar.setRecentVisible(recents.length > 0);
 		this._sectionsContainer.updateRecentRecords(recents, this._bottomBar.tone, this._columns, this._spacing);
 	}

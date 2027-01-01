@@ -365,8 +365,11 @@ export class ClipboardDialog extends Clutter.Actor {
 			if (this._scrollView.width > 0) {
 				this._clipboardWidth = Math.round(this._scrollView.width);
 				if (this._orientation === Clutter.Orientation.VERTICAL) {
-					this._emojiView.setViewWidth(this._clipboardWidth);
-					this._charactersView.setViewWidth(this._clipboardWidth);
+					if (this._tabBar.selectedTab === DialogTab.Emoji) {
+						this._emojiView.setViewWidth(this._clipboardWidth);
+					} else if (this._tabBar.selectedTab === DialogTab.Characters) {
+						this._charactersView.setViewWidth(this._clipboardWidth);
+					}
 				}
 			}
 		});

@@ -14,14 +14,27 @@ export function setupCharacterBottomBar(
 	onRecentCleared?: () => void,
 ): CharacterScrollSpy {
 	const scrollSpy = new CharacterScrollSpy(scrollView, sectionsContainer.sections, bottomBar.categoryBar);
-	scrollView.vadjustment.connect('notify::value', () => {
-		if (sectionsContainer.visible) scrollSpy.onScroll();
-	});
+	const syncViewport = () => {
+		if (!sectionsContainer.visible) return;
+		const { value, page_size: pageSize } = scrollView.vadjustment;
+		sectionsContainer.updateVisibleRange(value, pageSize);
+		scrollSpy.onScroll();
+	};
+	scrollView.vadjustment.connect('notify::value', syncViewport);
+	scrollView.vadjustment.connect('notify::page-size', syncViewport);
 
 	bottomBar.setRecentVisible(recentStore.hasRecents);
 	bottomBar.connect('category-selected', (_actor, cat: string) => {
-		sectionsContainer.ensureCategoryMounted(cat as CharacterCategory);
-		scrollSpy.scrollToCategory(cat as CharacterCategory);
+		const category = cat as CharacterCategory;
+		sectionsContainer.ensureCategoryMounted(category);
+		const targetSection = sectionsContainer.sections.get(category);
+		if (targetSection) {
+			sectionsContainer.updateVisibleRange(
+				targetSection.get_allocation_box().y1,
+				scrollView.vadjustment.page_size,
+			);
+		}
+		scrollSpy.scrollToCategory(category);
 	});
 
 	sectionsContainer.connect('clear-recents', () => {
