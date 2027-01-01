@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Glyphous\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 23:23+0545\n"
+"POT-Creation-Date: 2027-01-01 13:36+0545\n"
 "PO-Revision-Date: 2026-03-18 07:29+0300\n"
 "Last-Translator: Muha Aliss <muhaaliss@pm.me>\n"
 "Language-Team: Turkish\n"
@@ -30,13 +30,13 @@ msgstr ""
 msgid "No characters found"
 msgstr ""
 
-#: src/lib/characters/characterSection.ts:105 src/lib/emoji/emojiSection.ts:100
+#: src/lib/characters/characterSection.ts:186 src/lib/emoji/emojiSection.ts:191
 #: src/lib/preferences/general/historySettings.ts:137
 #: src/lib/ui/clipboardDialog.ts:226 src/lib/ui/indicator.ts:54
 msgid "Clear"
 msgstr "Temizle"
 
-#: src/lib/characters/characterSection.ts:110 src/lib/emoji/emojiSection.ts:105
+#: src/lib/characters/characterSection.ts:191 src/lib/emoji/emojiSection.ts:196
 msgid "Clear Recents"
 msgstr ""
 
