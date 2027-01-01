@@ -74,7 +74,7 @@ class ClipboardDialogHeader extends St.Widget {
 		this.layout_manager = this._headerLayout;
 
 		this._contentBox = new St.BoxLayout({
-			vertical: true,
+			orientation: Clutter.Orientation.VERTICAL,
 			style_class: 'dialog-header-box',
 			x_expand: true,
 		});

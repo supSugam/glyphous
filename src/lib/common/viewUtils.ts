@@ -9,7 +9,11 @@ export function createViewScrollView(styleClass: string, contentStyleClass: stri
 		vscrollbar_policy: St.PolicyType.EXTERNAL,
 		hscrollbar_policy: St.PolicyType.NEVER,
 	});
-	const contentBox = new St.BoxLayout({ vertical: true, style_class: contentStyleClass, x_expand: true });
+	const contentBox = new St.BoxLayout({
+		orientation: Clutter.Orientation.VERTICAL,
+		style_class: contentStyleClass,
+		x_expand: true,
+	});
 	scrollView.add_child(contentBox);
 	return [scrollView, contentBox];
 }

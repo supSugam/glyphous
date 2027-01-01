@@ -39,7 +39,7 @@ export class DialogTabBar extends St.BoxLayout {
 		});
 
 		const tabsTrack = new St.BoxLayout({
-			vertical: true,
+			orientation: Clutter.Orientation.VERTICAL,
 			style_class: 'win-tabs-track',
 		});
 		this.add_child(tabsTrack);

@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
@@ -40,7 +41,7 @@ export class EmojiView extends St.BoxLayout {
 	private _lastRecentLayoutKey: string | null = null;
 
 	constructor(ext: CopyousExtension) {
-		super({ vertical: true, style_class: 'emoji-view', x_expand: true, y_expand: true });
+		super({ orientation: Clutter.Orientation.VERTICAL, style_class: 'emoji-view', x_expand: true, y_expand: true });
 
 		this._dataManager = new EmojiDataManager(ext);
 		this._recentStore = new RecentEmojisStore();

@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
@@ -25,7 +26,7 @@ export class EmojiSectionsContainer extends St.BoxLayout {
 	private _tone: SkinTone = SkinTone.Default;
 
 	constructor(dataManager: EmojiDataManager, recentRecords: EmojiRecord[]) {
-		super({ vertical: true, style_class: 'emoji-continuous-box', x_expand: true });
+		super({ orientation: Clutter.Orientation.VERTICAL, style_class: 'emoji-continuous-box', x_expand: true });
 
 		for (const { id, label } of CATEGORY_DEFINITIONS) {
 			const isRecent = id === EmojiCategory.Recent;

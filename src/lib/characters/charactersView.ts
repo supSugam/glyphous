@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
@@ -38,7 +39,12 @@ export class CharactersView extends St.BoxLayout {
 	private _lastRecentLayoutKey: string | null = null;
 
 	constructor(ext: CopyousExtension) {
-		super({ vertical: true, style_class: 'characters-view', x_expand: true, y_expand: true });
+		super({
+			orientation: Clutter.Orientation.VERTICAL,
+			style_class: 'characters-view',
+			x_expand: true,
+			y_expand: true,
+		});
 
 		this._dataManager = new CharacterDataManager(ext);
 		this._recentStore = new RecentCharactersStore();
